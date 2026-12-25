@@ -36,6 +36,7 @@ export async function homeScreen(): Promise<HTMLElement> {
     footer: [
       h('label', { class: 'footer-link', for: 'backup-file-any' }, 'バックアップの取り込み'),
       fileInput,
+      h('a', { class: 'footer-link', href: '#/master' }, '名簿・機械の一覧'),
       ...(projectDbAvailable() ? [h('a', { class: 'footer-link', href: '#/settings' }, '業務DB連携の設定')] : []),
     ],
   });

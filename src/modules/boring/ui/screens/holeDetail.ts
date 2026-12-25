@@ -3,33 +3,35 @@ import { confirmDialog } from '../../../../ui/components/confirmDialog';
 import { errorText, screen, showError } from '../../../../ui/components/layout';
 import { h } from '../../../../ui/dom';
 import { repository } from '../../db/repository';
-import { deepestMm, nValueText, runResults, waterDepthCm } from '../../domain/calc';
-import { recordCount, type Hole, type RecordKey } from '../../domain/types';
+import { boresOf, deepestMm, tubesOf } from '../../domain/calc';
+import { recordCount, type Hole } from '../../domain/types';
 import { formatDepth, formatScaled } from '../../domain/validation';
-import { RECORD_KINDS } from './recordList';
+import { RECORD_KINDS, type RecordKind, type Where } from './recordList';
 
 export function holeState(hole: Hole): { key: 'todo' | 'doing' | 'done'; label: string } {
   if (hole.status === 'finished') return { key: 'done', label: '終了' };
   return recordCount(hole) === 0 ? { key: 'todo', label: '未着手' } : { key: 'doing', label: '掘進中' };
 }
 
-/** 各記録の最新の内容（1 行） */
-function latest(hole: Hole, key: RecordKey): string {
-  const n = hole[key].length;
-  if (n === 0) return '記録なし';
-  const text = (): string => {
-    switch (key) {
-      case 'runs': { const r = runResults(hole).at(-1)!; return `${formatDepth(r.topCm)}〜${formatDepth(r.run.bottomCm)} m　${r.speed === null ? '削孔時間 未入力' : `${r.speed} cm/h`}`; }
-      case 'spts': { const s = hole.spts.at(-1)!; return `${formatDepth(s.startCm)} m　N = ${nValueText(s)}`; }
-      case 'days': { const d = hole.days.at(-1)!; return `${d.date}　${formatDepth(d.depthCm)} m`; }
-      case 'waters': { const w = hole.waters.at(-1)!; return `${w.date}　GL-${formatDepth(waterDepthCm(w))} m`; }
-      case 'layers': { const l = hole.layers.at(-1)!; return `〜${formatDepth(l.bottomCm)} m　${l.name}`; }
-      case 'bores': { const b = hole.bores.at(-1)!; return `〜${formatDepth(b.bottomCm)} m　φ${b.diameterMm} mm`; }
-      case 'tubes': { const t = hole.tubes.at(-1)!; return `〜${formatDepth(t.bottomCm)} m　${[t.tubeName, t.bitName].filter(Boolean).join('・')}`; }
-      case 'samples': { const s = hole.samples.at(-1)!; return `${s.sampleNo}（${formatDepth(s.topCm)}〜${formatDepth(s.bottomCm)} m）`; }
-    }
+/** 入力の状況（一番新しい内容と件数） */
+interface Progress { text: string; done: boolean; none?: boolean }
+function progress(hole: Hole, kind: RecordKind): Progress {
+  const rows = kind.rows(hole);
+  if (kind.where === 'office') {
+    const done = rows.filter((r) => r.done).length;
+    return rows.length === 0 ? { text: '現場の記録がまだありません', done: false } : { text: `${done} / ${rows.length} ${kind.path === 'core' ? '区間' : '層'} 入力済み`, done: done === rows.length };
+  }
+  if (rows.length === 0 && kind.where === 'extra') {
+    const auto = kind.path === 'bores' ? boresOf(hole).map((b) => `φ${b.diameterMm} 〜${formatDepth(b.bottomCm)} m`) : kind.path === 'tubes' ? tubesOf(hole).map((t) => `${t.bitName} 〜${formatDepth(t.bottomCm)} m`) : [];
+    return { text: auto.length ? `自動：${auto.join('、')}` : 'なし', done: false, none: true };
+  }
+  if (rows.length === 0) return { text: '未入力', done: false };
+  const c = rows[rows.length - 1].cells;
+  const latest: Partial<Record<RecordKind['path'], string>> = {
+    days: `${c[0]}　${c[1]} m`, spts: `${c[0]} m　N = ${c[1]}`, runs: `${c[0]} m　${c[2] === '―' ? '掘削時間 未入力' : `${c[2]} cm/h`}`, layers: `${c[0]} m　${c[1]}`,
+    samples: `${c[1]}（${c[0]} m）`, waters: `${c[0]}　GL-${c[3]} m`, bores: `〜${c[0]} m　φ${c[1]} mm`, tubes: `〜${c[0]} m　${[c[1], c[2]].filter(Boolean).join('・')}`,
   };
-  return `${text()}（${n} 件）`;
+  return { text: `${latest[kind.path]}（${rows.length} 件）`, done: true };
 }
 
 /** 孔の画面：何を記録するかを選ぶ */
@@ -38,6 +40,14 @@ export async function holeDetailScreen({ holeId }: Params): Promise<HTMLElement>
   const error = errorText();
   const state = holeState(hole);
   const base = `#/boring/holes/${holeId}`;
+  const hd = hole.header;
+  const extra = RECORD_KINDS.filter((k) => k.where === 'extra');
+  const card = (path: string, title: string, items: string, state: Progress) =>
+    h('a', { class: 'card card-link record-kind', href: `${base}/${path}`, 'data-kind': path },
+      h('div', { class: 'card-title' }, title), h('div', { class: 'kind-items' }, items), h('div', { class: `kind-state${state.done ? ' done' : state.none ? ' none' : ''}` }, state.text), h('span', { class: 'card-open' }, '›'));
+  const kinds = (where: Where) => RECORD_KINDS.filter((k) => k.where === where).map((k) => card(k.path, k.title, k.description, progress(hole, k)));
+  const crewText = [hd.machine, hd.drillerName].filter(Boolean).join('　');
+  const crew = { text: crewText || '未入力', done: Boolean(hd.machine && hd.drillerName) };
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showError(error, e); } };
 
   const finish = () => run(async () => {
@@ -59,10 +69,16 @@ export async function holeDetailScreen({ holeId }: Params): Promise<HTMLElement>
         h('div', { class: 'test-hero-name' }, hole.name, h('span', { class: `status-chip ${state.key}` }, state.label)),
         h('div', { class: 'hole-depth' }, `掘進深度 ${formatScaled(deepestMm(hole), 3, 2)} m`),
       ),
-      ...RECORD_KINDS.map((k) => h('a', { class: 'card card-link record-kind', href: `${base}/${k.key}`, 'data-kind': k.key },
-        h('div', { class: 'card-title' }, k.title), h('div', { class: 'card-meta' }, hole[k.key].length ? latest(hole, k.key) : k.description), h('span', { class: 'card-open' }, '›'))),
-      h('a', { class: 'card card-link record-kind', href: `${base}/header`, 'data-kind': 'header' },
-        h('div', { class: 'card-title' }, '孔の情報'), h('div', { class: 'card-meta' }, '孔口標高・座標・角度・機械・担当者'), h('span', { class: 'card-open' }, '›')),
+      h('section', { class: 'where-section field' },
+        h('h2', {}, '現場で入力'), h('p', { class: 'hint' }, '岩盤日報と同じ項目です。'),
+        card('crew', '機械・オペレーター', '試錐機・エンジン・ポンプ・オペレーター・登録番号', crew),
+        ...kinds('field')),
+      h('section', { class: 'where-section office' },
+        h('h2', {}, '事務所で入力'), h('p', { class: 'hint' }, '電子納品に必要な、日報にない項目です。'),
+        ...kinds('office'),
+        card('header', '孔の情報', '孔口標高・座標・角度・住所・主任技師などの担当者', { text: hd.elevationCm !== null && hd.lat.d && hd.chiefName ? '入力済み' : '未入力の項目があります', done: Boolean(hd.elevationCm !== null && hd.lat.d && hd.chiefName) })),
+      h('details', { class: 'where-section extra', open: extra.some((k) => k.path !== 'waters' && k.rows(hole).length > 0) },
+        h('summary', {}, '必要なときだけ入力'), ...kinds('extra')),
       error,
       hole.status === 'finished'
         ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => void reopen() }, '掘進を再開')

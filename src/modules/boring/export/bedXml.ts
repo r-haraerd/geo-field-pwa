@@ -1,5 +1,5 @@
 import { encodeShiftJis, findNonShiftJis } from '../../../export/sjis';
-import { deepestMm, meshCodes, runResults, sptTotals, waterDepthCm } from '../domain/calc';
+import { boresOf, deepestMm, meshCodes, runResults, sptTotals, tubesOf, waterDepthCm } from '../domain/calc';
 import type { Hole, Layer, Project, ProjectSnapshot } from '../domain/types';
 import { formatDepth, formatScaled } from '../domain/validation';
 import { ROCK_CLASS_ITEMS, ROCK_CLASS_ROWS } from './rockClassTable';
@@ -211,7 +211,7 @@ function writeCore(x: Writer, hole: Hole): void {
       ['測定年月日', d.date], ['削孔深度', formatDepth(d.depthCm)], ['ケーシング下端深度', d.casingCm === null ? null : formatDepth(d.casingCm)],
     ]);
   }
-  for (const b of hole.bores) {
+  for (const b of boresOf(hole)) {
     x.record('孔径孔壁保護', [
       ['下端深度', formatDepth(b.bottomCm)], ['孔径', b.diameterMm], ['孔壁保護コード', orNull(b.protect)], ['孔壁保護実施理由', orNull(b.reason)],
     ]);
@@ -220,7 +220,7 @@ function writeCore(x: Writer, hole: Hole): void {
   const runs = runResults(hole);
   const depth = (r: (typeof runs)[number]): [string, string] => ['下端深度', formatDepth(r.run.bottomCm)];
   for (const r of runs) if (r.speed !== null) x.record('削孔速度', [depth(r), ['削孔速度', r.speed]]);
-  for (const t of hole.tubes) {
+  for (const t of tubesOf(hole)) {
     x.record('コアチューブビット', [['下端深度', formatDepth(t.bottomCm)], ['コアチューブ名', orNull(t.tubeName)], ['ビット名', orNull(t.bitName)]]);
   }
   for (const r of runs) if (r.run.feed10 !== null) x.record('給圧条件', [depth(r), ['給圧', formatScaled(r.run.feed10, 1)]]);
@@ -278,8 +278,12 @@ export function checkBedXml(snapshot: ProjectSnapshot, hole: Hole): XmlCheck {
   if (!hd.target) missing.push('調査対象');
   if (!project.delivery?.clientName) missing.push('発注機関名称');
   if (!project.delivery?.clientCode) missing.push('発注機関コード');
-  if (hole.days.length === 0) missing.push('作業日報（調査期間）');
-  if (hole.layers.length === 0) missing.push('地層');
+  if (!hd.machine) missing.push('試錐機');
+  if (!hd.drillerName) missing.push('ボーリング責任者（オペレーター）');
+  if (hole.days.length === 0) missing.push('作業日（調査期間）');
+  if (hole.layers.length === 0) missing.push('地質');
+  const noCore = hole.runs.filter((r) => r.coreCm === null).length;
+  if (hd.logStyle === '21' && noCore) missing.push(`コア採取率（${noCore} 区間）`);
   if (missing.length) warnings.push(`未入力：${missing.join('、')}`);
 
   const noMinutes = runResults(hole).filter((r) => r.speed === null).map((r) => formatDepth(r.run.bottomCm));

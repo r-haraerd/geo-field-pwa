@@ -6,12 +6,14 @@ import { registerConeRoutes } from './modules/cone/routes';
 import { registerPermeabilityRoutes } from './modules/permeability/routes';
 import { route, startRouter } from './router';
 import { appSettingsScreen } from './ui/screens/appSettings';
+import { masterScreen } from './ui/screens/master';
 import { homeScreen } from './ui/screens/home';
 import { captureInstallPrompt, setupServiceWorker } from './ui/pwa';
 import { watchKeyboardInset } from './ui/viewport';
 
 route('/', homeScreen);
 route('/settings', appSettingsScreen);
+route('/master', masterScreen);
 registerBoringRoutes();
 registerConeRoutes();
 registerPermeabilityRoutes();

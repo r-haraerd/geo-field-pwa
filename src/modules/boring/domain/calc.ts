@@ -1,4 +1,4 @@
-import type { Hole, Run, Spt, WaterLevel } from './types';
+import type { Bore, Hole, Run, Spt, Tube, WaterLevel } from './types';
 
 /** RQD に数えるコアの長さ（cm）。10 cm 以上 */
 export const RQD_MIN_CM = 10;
@@ -62,14 +62,18 @@ export function speedOf(drilledMm: number, minutes: number | null): number | nul
   return round((drilledMm * 6) / minutes); // mm/分 → cm/h
 }
 
+/** 掘削した長さ（標準貫入試験で進んだ分を除く）と削孔速度 */
+export function drillResult(bottomCm: number, minutes: number | null, topCm: number, spts: Spt[]): { sptMm: number; drilledMm: number; speed: number | null } {
+  const sptMm = sptOverlapMm(spts, topCm * 10, bottomCm * 10);
+  const drilledMm = (bottomCm - topCm) * 10 - sptMm;
+  return { sptMm, drilledMm, speed: speedOf(drilledMm, minutes) };
+}
+
 export function runResult(run: Run, topCm: number, spts: Spt[]): RunResult {
   const lengthCm = run.bottomCm - topCm;
-  const sptMm = sptOverlapMm(spts, topCm * 10, run.bottomCm * 10);
-  const drilledMm = lengthCm * 10 - sptMm;
   const sound = run.pieces.filter((p) => p >= RQD_MIN_CM).reduce((n, p) => n + p, 0);
   return {
-    run, topCm, lengthCm, sptMm, drilledMm,
-    speed: speedOf(drilledMm, run.minutes),
+    run, topCm, lengthCm, ...drillResult(run.bottomCm, run.minutes, topCm, spts),
     recovery: run.coreCm === null || lengthCm <= 0 ? null : round((run.coreCm * 100) / lengthCm),
     maxCoreCm: run.pieces.length ? Math.max(...run.pieces) : 0,
     rqd: lengthCm > 0 ? round((sound * 100) / lengthCm) : 0,
@@ -120,4 +124,40 @@ export function meshCodes(lat: { d: string; m: string; s: string }, lon: { d: st
   const y2f = (y - y1) * 8, x2f = (x - x1) * 8;
   const y2 = Math.floor(y2f), x2 = Math.floor(x2f);
   return [`${y1}${x1}`, `${y2}${x2}`, `${Math.floor((y2f - y2) * 10)}${Math.floor((x2f - x2) * 10)}`];
+}
+
+/**
+ * 電子納品の「孔径・孔壁保護」。手で入れた記録があればそれを使い、なければ作業日報のケーシング（径と下端深度）から作る。
+ * 同じ径は一番深い日の深度にまとめる。
+ */
+export function boresOf(hole: Pick<Hole, 'bores' | 'days'>): Array<Omit<Bore, 'id'>> {
+  if (hole.bores.length) return hole.bores;
+  const byDiameter = new Map<number, number>();
+  for (const c of hole.days.flatMap((d) => d.casings)) {
+    if (c.diameterMm !== null) byDiameter.set(c.diameterMm, Math.max(byDiameter.get(c.diameterMm) ?? 0, c.bottomCm));
+  }
+  return [...byDiameter].sort((a, b) => a[1] - b[1]).map(([diameterMm, bottomCm]) => ({ bottomCm, diameterMm, protect: '2', reason: '' }));
+}
+
+/** 電子納品の「コアチューブ・ビット」。手で入れた記録がなければ、掘進の刃先種類が変わるところで区切って作る */
+export function tubesOf(hole: Pick<Hole, 'tubes' | 'runs'>): Array<Omit<Tube, 'id'>> {
+  if (hole.tubes.length) return hole.tubes;
+  const out: Array<Omit<Tube, 'id'>> = [];
+  for (const r of [...hole.runs].sort((a, b) => a.bottomCm - b.bottomCm)) {
+    const bitName = r.bit.trim();
+    if (!bitName) continue;
+    const last = out[out.length - 1];
+    if (last?.bitName === bitName) last.bottomCm = r.bottomCm;
+    else out.push({ bottomCm: r.bottomCm, tubeName: '', bitName });
+  }
+  return out;
+}
+
+/** 日報の「掘削区間」の始まり（標準貫入試験の終わり）。区間の頭に試験がなければ区間の上端 */
+export function drillStartMm(topCm: number, bottomCm: number, spts: Spt[]): number {
+  let from = topCm * 10;
+  for (const s of [...spts].sort((a, b) => a.startCm - b.startCm)) {
+    if ((s.startCm - s.seatingCm) * 10 <= from && sptEndMm(s) > from) from = Math.min(bottomCm * 10, sptEndMm(s));
+  }
+  return from;
 }

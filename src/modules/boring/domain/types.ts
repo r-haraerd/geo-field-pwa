@@ -2,7 +2,8 @@
 // 深度・水位・長さは cm、標準貫入試験の貫入量は mm、圧力は 0.1 MPa の整数で保持する（浮動小数点誤差を避けるため）。
 // 削孔速度・コア採取率・RQD・N値・孔内水位（GL 換算）などの計算値は保存せず、表示・出力のたびに calc.ts で計算する。
 
-export const SCHEMA_VERSION = 1;
+/** 2：掘進に刃先（bit）、作業日報にケーシングの段（casings）を追加 */
+export const SCHEMA_VERSION = 2;
 export const MAX_HOLES = 50;
 export const MAX_HOLE_NAME_LENGTH = 20;
 
@@ -47,6 +48,8 @@ export interface Run {
   returnFlow: number | null;
   /** 送水種類コード */
   waterType: string;
+  /** 刃先種類（DB・MC など）。電子納品の「コアチューブビット」をここから作る */
+  bit: string;
   /** 採取したコアの長さ（cm） */
   coreCm: number | null;
   /** 棒状コアの長さ（cm）。最大コア長と RQD の計算に使う */
@@ -69,12 +72,20 @@ export interface Spt {
   steps: SptStep[];
 }
 
+/** ケーシング 1 段（径と下端深度） */
+export interface Casing {
+  diameterMm: number | null;
+  bottomCm: number;
+}
+
 /** 作業日ごとの掘進（削孔工程） */
 export interface DayLog {
   id: string;
   date: string;
   depthCm: number;
+  /** ケーシング下端深度。casings のうち一番深いもの（なければ null） */
   casingCm: number | null;
+  casings: Casing[];
 }
 
 /** 孔内水位の測定 1 回 */
@@ -214,6 +225,12 @@ export function emptyHeader(): HoleHeader {
     lat: { d: '', m: '', s: '' }, lon: { d: '', m: '', s: '' }, coordMethod: '01',
     machine: '', engine: '', pump: '', chiefName: '', chiefNo: '', agentName: '', coreJudgeName: '', drillerName: '', drillerNo: '',
   };
+}
+
+/** 旧い形（v1.0.0）の孔に、足りない項目を補う。DB の移行とバックアップの読み込みで使う */
+export function upgradeHole(hole: { runs?: unknown; days?: unknown }): void {
+  for (const r of Array.isArray(hole.runs) ? hole.runs : []) r.bit ??= '';
+  for (const d of Array.isArray(hole.days) ? hole.days : []) d.casings ??= typeof d.casingCm === 'number' ? [{ diameterMm: null, bottomCm: d.casingCm }] : [];
 }
 
 export function recordCount(hole: Hole): number {

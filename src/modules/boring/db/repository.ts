@@ -4,6 +4,7 @@ import {
   MAX_HOLES, emptyHeader, recordCount,
   type DeliveryInfo, type Hole, type HoleHeader, type Project, type ProjectSnapshot, type RecordKey, type RecordOf,
 } from '../domain/types';
+import { waterDepthCm } from '../domain/calc';
 import { parseHoleName, recordProblem } from '../domain/validation';
 import { db as defaultDb, type FieldDatabase } from './database';
 
@@ -19,7 +20,8 @@ export interface ProjectSummary extends Project {
 function sortKey(key: RecordKey, r: RecordOf<RecordKey>): string {
   const x = r as unknown as Record<string, unknown>;
   const depth = (v: unknown) => String(v).padStart(8, '0');
-  if (key === 'days' || key === 'waters') return String(x.date);
+  if (key === 'days') return String(x.date);
+  if (key === 'waters') return `${String(x.date)}/${String(x.status)}`;
   if (key === 'spts') return depth(x.startCm);
   if (key === 'samples') return depth(x.topCm);
   return depth(x.bottomCm);
@@ -158,6 +160,41 @@ export class Repository {
     await this.db.transaction('rw', this.db.projects, this.db.holes, async () => {
       const hole = await this.getHole(holeId);
       await this.putHole({ ...hole, [key]: (hole[key] as Array<{ id: string }>).filter((r) => r.id !== recordId) });
+    });
+  }
+
+  /**
+   * 作業日報 1 日分をまとめて保存する。作業前水位・作業後水位は孔内水位の記録（作業開始時・作業終了時）として持つ。
+   * 空（null）にすると、その日の該当する水位の記録を消す。
+   */
+  async saveDay(holeId: string, day: RecordOf<'days'>, water: { before: number | null; after: number | null }): Promise<Hole> {
+    return this.db.transaction('rw', this.db.projects, this.db.holes, async () => {
+      const hole = await this.getHole(holeId);
+      const problem = recordProblem(hole, 'days', day);
+      if (problem) throw new DomainError(problem);
+      const previousDate = hole.days.find((d) => d.id === day.id)?.date ?? day.date;
+      let waters = hole.waters;
+      for (const [status, value] of [['1', water.before], ['3', water.after]] as const) {
+        const current = waters.find((w) => w.date === previousDate && w.status === status);
+        if (value === null) waters = waters.filter((w) => w !== current);
+        else if (!current) waters = [...waters, { id: newId(), date: day.date, status, readingCm: value, datumCm: 0 }];
+        else waters = waters.map((w) => (w !== current ? w : { ...w, date: day.date, ...(waterDepthCm(w) === value ? {} : { readingCm: value, datumCm: 0 }) }));
+      }
+      const byKey = <T extends RecordOf<RecordKey>>(key: RecordKey, list: T[]) => [...list].sort((a, b) => sortKey(key, a).localeCompare(sortKey(key, b)));
+      const days = hole.days.some((d) => d.id === day.id) ? hole.days.map((d) => (d.id === day.id ? day : d)) : [...hole.days, day];
+      return this.putHole({ ...hole, days: byKey('days', days), waters: byKey('waters', waters) });
+    });
+  }
+
+  /** 作業日報 1 日分を、その日の作業前・作業後の水位ごと消す */
+  async deleteDay(holeId: string, dayId: string): Promise<void> {
+    await this.db.transaction('rw', this.db.projects, this.db.holes, async () => {
+      const hole = await this.getHole(holeId);
+      const date = hole.days.find((d) => d.id === dayId)?.date;
+      await this.putHole({
+        ...hole, days: hole.days.filter((d) => d.id !== dayId),
+        waters: hole.waters.filter((w) => !(w.date === date && (w.status === '1' || w.status === '3'))),
+      });
     });
   }
 

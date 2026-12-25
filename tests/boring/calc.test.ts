@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { meshCodes, minutesBetween, nValueText, runResults, sptOverlapMm, waterDepthCm } from '../../src/modules/boring/domain/calc';
+import { boresOf, drillStartMm, meshCodes, minutesBetween, nValueText, runResults, sptOverlapMm, tubesOf, waterDepthCm } from '../../src/modules/boring/domain/calc';
 import type { Run, Spt } from '../../src/modules/boring/domain/types';
 import { formatScaled, parseHoleName, parseScaled, recordProblem, sptWarnings } from '../../src/modules/boring/domain/validation';
 import { readBed } from './helpers/readBed';
 
 const run = (o: Partial<Run>): Run => ({
-  id: 'r', bottomCm: 100, minutes: null, startTime: '', endTime: '', feed10: null, rpm: null, waterPressure10: null, waterFlow: null, returnFlow: null, waterType: '2', coreCm: null, pieces: [], ...o,
+  id: 'r', bottomCm: 100, minutes: null, startTime: '', endTime: '', feed10: null, rpm: null, waterPressure10: null, waterFlow: null, returnFlow: null, waterType: '2', bit: '', coreCm: null, pieces: [], ...o,
 });
 const spt = (startCm: number, seatingCm: number, ...steps: Array<[number, number]>): Spt => ({ id: `s${startCm}`, startCm, seatingCm, steps: steps.map(([blows, penetrationMm]) => ({ blows, penetrationMm })) });
 
@@ -39,6 +39,27 @@ describe('計算', () => {
   });
 });
 
+describe('岩盤日報からの自動作成', () => {
+  const day = (id: string, date: string, ...casings: Array<[number | null, number]>) => ({ id, date, depthCm: 2000, casingCm: null, casings: casings.map(([diameterMm, bottomCm]) => ({ diameterMm, bottomCm })) });
+  it('孔径・孔壁保護：ケーシングの径ごとに、一番深い深度を使う。径のない段は出さない。手で入れた記録があればそれだけを使う', () => {
+    const days = [day('a', '2020-01-27', [140, 300]), day('b', '2020-01-28', [140, 300], [116, 900], [83, 1400], [null, 1500])];
+    expect(boresOf({ bores: [], days }).map((b) => [b.diameterMm, b.bottomCm, b.protect])).toEqual([[140, 300, '2'], [116, 900, '2'], [83, 1400, '2']]);
+    const manual = [{ id: 'x', bottomCm: 500, diameterMm: 66, protect: '', reason: '' }];
+    expect(boresOf({ bores: manual, days })).toBe(manual);
+  });
+  it('ビット：刃先種類が変わるところで区切る。空の区間はとばす', () => {
+    const runs = [run({ bottomCm: 300, bit: 'DB' }), run({ bottomCm: 100, bit: 'MC' }), run({ bottomCm: 200, bit: 'MC' }), run({ bottomCm: 400, bit: '' }), run({ bottomCm: 500, bit: 'DB' })];
+    expect(tubesOf({ tubes: [], runs }).map((t) => [t.bitName, t.bottomCm])).toEqual([['MC', 200], ['DB', 500]]);
+  });
+  it('掘削区間は標準貫入試験の終わりから始まる', () => {
+    expect(drillStartMm(100, 200, [spt(115, 15, [3, 100], [3, 100], [11, 100])])).toBe(1450);
+    expect(drillStartMm(100, 200, [spt(100, 0, [50, 50])])).toBe(1050);
+    expect(drillStartMm(100, 200, [])).toBe(1000);
+    // 区間の途中の試験は始まりに使わない
+    expect(drillStartMm(100, 300, [spt(200, 0, [10, 100], [10, 100], [10, 100])])).toBe(1000);
+  });
+});
+
 describe('入力の検証', () => {
   it('小数を整数単位に換算し、桁あふれと負の値を断る', () => {
     expect(parseScaled('１.15', 2, '深度')).toEqual({ ok: true, value: 115 });
@@ -58,8 +79,8 @@ describe('入力の検証', () => {
     expect(recordProblem(hole, 'spts', hole.spts[1])).toBeNull();
     expect(recordProblem(hole, 'runs', run({ id: 'new', bottomCm: 300 }))).toContain('既にあります');
     expect(recordProblem(hole, 'runs', run({ id: 'new', bottomCm: 1150, coreCm: 60 }))).toContain('超えています');
-    expect(recordProblem(hole, 'days', { id: 'new', date: '2020-01-27', depthCm: 100, casingCm: null })).toContain('既にあります');
-    expect(recordProblem(hole, 'days', { id: 'new', date: '2020-02-03', depthCm: 100, casingCm: 200 })).toContain('ケーシング');
+    expect(recordProblem(hole, 'days', { id: 'new', date: '2020-01-27', depthCm: 100, casingCm: null, casings: [] })).toContain('既にあります');
+    expect(recordProblem(hole, 'days', { id: 'new', date: '2020-02-03', depthCm: 100, casingCm: 200, casings: [{ diameterMm: 83, bottomCm: 200 }] })).toContain('ケーシング');
     expect(recordProblem(hole, 'layers', { ...hole.layers[0], id: 'new', bottomCm: 600, colorChangeCm: 400, colorAfter: '灰' })).toContain('4.80〜6.00');
     expect(sptWarnings(spt(100, 0, [10, 100], [10, 100]))[0]).toContain('50 回に達していません');
     expect(sptWarnings(spt(100, 0, [50, 30]))).toEqual([]);

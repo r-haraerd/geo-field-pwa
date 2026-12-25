@@ -45,7 +45,9 @@ export const SOIL_NAMES: SoilName[] = [
 ];
 
 export const COLOR_NAMES = ['暗灰', '灰', '褐', '暗褐', '褐灰', '灰褐', '淡褐', '黄褐', '暗赤灰', '白灰', '青灰', '褐～灰褐', '褐～暗褐', '灰褐～暗灰'];
-export const BIT_NAMES = ['ダイヤモンドビット', 'メタルクラウン', 'DB', 'MC'];
+/** 作業日報の「刃先種類」と、過去の電子納品 XML のビット名 */
+export const BIT_NAMES = ['DB', 'MC', 'DPN', 'ドライブ', 'ダイヤモンドビット', 'メタルクラウン'];
+export const CASING_DIAMETERS = [83, 97, 112, 116, 127, 140];
 export const TUBE_NAMES = ['シングルコアチューブ', 'ダブルコアチューブ', '66mm DWG', 'SMC'];
 
 export function findSoilName(name: string): SoilName | undefined {

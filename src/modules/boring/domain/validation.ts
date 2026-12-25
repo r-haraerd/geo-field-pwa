@@ -78,6 +78,7 @@ export function recordProblem<K extends RecordKey>(hole: Hole, key: K, record: R
       const d = record as RecordOf<'days'>;
       if (!isDate(d.date)) return '日付を入力してください';
       if ((others as RecordOf<'days'>[]).some((o) => o.date === d.date)) return `${d.date} の記録は既にあります`;
+      if (d.casings.some((c) => !(c.bottomCm > 0))) return 'ケーシングの下端深度を入力してください';
       if (d.casingCm !== null && d.casingCm > d.depthCm) return 'ケーシング下端深度が掘進深度を超えています';
       return null;
     }

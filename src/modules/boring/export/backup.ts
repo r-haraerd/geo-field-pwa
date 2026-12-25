@@ -1,4 +1,4 @@
-import { RECORD_KEYS, SCHEMA_VERSION, emptyHeader, type Hole, type HoleHeader, type Project, type ProjectSnapshot, type RecordKey } from '../domain/types';
+import { RECORD_KEYS, SCHEMA_VERSION, emptyHeader, upgradeHole, type Hole, type HoleHeader, type Project, type ProjectSnapshot, type RecordKey } from '../domain/types';
 import { parseHoleName } from '../domain/validation';
 
 /**
@@ -21,15 +21,15 @@ export function serializeBackup(backup: Record<string, unknown>): string {
 
 export type ParseResult = { ok: true; snapshot: ProjectSnapshot; exportedAt: string } | { ok: false; errors: string[] };
 
-type Kind = 'int' | 'int?' | 'str' | 'ints' | 'steps' | 'rock';
+type Kind = 'int' | 'int?' | 'str' | 'ints' | 'steps' | 'rock' | 'casings';
 /** 記録の種類ごとの項目と型。types.ts と合わせること */
 const RECORD_FIELDS: Record<RecordKey, Record<string, Kind>> = {
   runs: {
     bottomCm: 'int', minutes: 'int?', startTime: 'str', endTime: 'str', feed10: 'int?', rpm: 'int?', waterPressure10: 'int?',
-    waterFlow: 'int?', returnFlow: 'int?', waterType: 'str', coreCm: 'int?', pieces: 'ints',
+    waterFlow: 'int?', returnFlow: 'int?', waterType: 'str', bit: 'str', coreCm: 'int?', pieces: 'ints',
   },
   spts: { startCm: 'int', seatingCm: 'int', steps: 'steps' },
-  days: { date: 'str', depthCm: 'int', casingCm: 'int?' },
+  days: { date: 'str', depthCm: 'int', casingCm: 'int?', casings: 'casings' },
   waters: { date: 'str', status: 'str', readingCm: 'int', datumCm: 'int' },
   layers: {
     bottomCm: 'int', name: 'str', symbol: 'str', rock: 'rock', color: 'str', colorChangeCm: 'int?', colorAfter: 'str', note: 'str', density: 'str',
@@ -53,6 +53,7 @@ function validValue(kind: Kind, v: unknown): boolean {
     case 'ints': return Array.isArray(v) && v.every((n) => isInt(n) && n > 0);
     case 'steps': return Array.isArray(v) && v.length >= 1 && v.length <= 3
       && v.every((s) => isObject(s) && isInt(s.blows) && s.blows >= 0 && isInt(s.penetrationMm) && s.penetrationMm > 0);
+    case 'casings': return Array.isArray(v) && v.every((c) => isObject(c) && (c.diameterMm === null || isInt(c.diameterMm)) && isInt(c.bottomCm));
     case 'rock': return v === null || (isObject(v) && (v.group === '1' || v.group === '2') && Array.isArray(v.codes)
       && v.codes.every((c) => isObject(c) && typeof c.slot === 'string' && typeof c.code === 'string'));
   }
@@ -93,6 +94,7 @@ export function parseBackup(text: string): ParseResult {
   raw.holes.forEach((h: unknown, i: number) => {
     const where = `${i + 1} 番目の孔`;
     if (!isObject(h) || !isId(h.id) || !isTime(h.createdAt) || !isTime(h.updatedAt) || typeof h.name !== 'string') { fail(`${where}の形式が違います`); return; }
+    if ((raw as { schemaVersion: number }).schemaVersion < 2) upgradeHole(h);
     unique(h.id, where);
     const name = parseHoleName(h.name);
     if (!name.ok) fail(`${where}：${name.message}`);

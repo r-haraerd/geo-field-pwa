@@ -1,15 +1,16 @@
+import { normalizeDigits } from '../../../../domain/digits';
 import { newId } from '../../../../domain/ids';
 import type { Params } from '../../../../router';
 import { h, keepFocusOnPress } from '../../../../ui/dom';
 import { repository } from '../../db/repository';
-import { minutesBetween, runResult, sptTotals, waterDepthCm } from '../../domain/calc';
+import { drillResult, drillStartMm, minutesBetween, runResult, sptTotals, waterDepthCm } from '../../domain/calc';
 import {
   ALTERATIONS, CONSISTENCIES, CORE_SHAPES, CRACKS, DENSITIES, HARDNESSES, PROTECTS, ROCK_CLASSES, SAMPLE_METHODS, WATER_STATUSES, WATER_TYPES, WEATHERINGS,
 } from '../../domain/codes';
-import { BIT_NAMES, COLOR_NAMES, SOIL_NAMES, TUBE_NAMES, findSoilName } from '../../domain/soilNames';
-import type { Hole, RecordKey, RecordOf, Run, Spt, SptStep } from '../../domain/types';
+import { BIT_NAMES, CASING_DIAMETERS, COLOR_NAMES, SOIL_NAMES, TUBE_NAMES, findSoilName } from '../../domain/soilNames';
+import type { Casing, Hole, Layer, RecordKey, RecordOf, Run, Spt, SptStep } from '../../domain/types';
 import { formatDepth, formatScaled, sptWarnings } from '../../domain/validation';
-import { group, InputError, nowTime, numberField, required, row, selectField, textField, today } from '../components/fields';
+import { group, InputError, nowTime, numberField, required, row, selectField, textField, today, type Field } from '../components/fields';
 import { recordForm } from '../components/recordForm';
 
 /** 記録のある一番深い深度（cm、切り上げ） */
@@ -21,38 +22,102 @@ const uniq = (values: string[]) => [...new Set(values.filter(Boolean))];
 
 type FormBuilder<K extends RecordKey> = (hole: Hole, record: RecordOf<K> | null) => HTMLElement;
 
-// ---------- 掘進（1 区間） ----------
+// ---------- 掘進（1 区間）：現場で入力する部分 ----------
+
+const topAmong = (list: Array<{ id: string; bottomCm: number }>, id: string, bottom: number) =>
+  Math.max(0, ...list.filter((r) => r.id !== id).map((r) => r.bottomCm).filter((b) => b < bottom));
 
 const runForm: FormBuilder<'runs'> = (hole, current) => {
   const id = current?.id ?? newId();
-  const others = hole.runs.filter((r) => r.id !== id);
-  const last = others[others.length - 1];
+  const last = hole.runs.filter((r) => r.id !== id).at(-1);
   const base: Partial<Run> = current ?? last ?? {};
-  const topOf = (bottom: number) => Math.max(0, ...others.map((r) => r.bottomCm).filter((b) => b < bottom));
   const defaultBottom = current?.bottomCm ?? (Math.floor((last?.bottomCm ?? 0) / 100) + 1) * 100;
 
   const bottom = numberField('bottom', '下端深度', defaultBottom, { digits: 2, unit: 'm' });
   const start = textField('start', '開始', current?.startTime ?? '', { type: 'time' });
-  const end = textField('end', '終了', current?.endTime ?? '', { type: 'time' });
-  const minutes = numberField('minutes', '削孔時間', current?.minutes ?? null, { unit: '分', autofocus: !current });
-  const feed = numberField('feed', '給圧', base.feed10 ?? null, { digits: 1, unit: 'MPa' });
+  const end = textField('end', '休止', current?.endTime ?? '', { type: 'time' });
+  const minutes = numberField('minutes', '掘削時間', current?.minutes ?? null, { unit: '分', hint: '開始と休止の時刻を入れると自動で入ります。直接入力もできます。' });
+  const bit = textField('bit', '刃先種類', base.bit ?? '', { suggestions: uniq([...hole.runs.map((r) => r.bit), ...BIT_NAMES]) });
   const rpm = numberField('rpm', '回転数', base.rpm ?? null, { unit: 'rpm' });
-  const wp = numberField('wp', '送水圧', base.waterPressure10 ?? null, { digits: 1, unit: 'MPa' });
+  const feed = numberField('feed', '給圧', base.feed10 ?? null, { digits: 1, unit: 'MPa', round: true });
+  const wp = numberField('wp', '送水圧', base.waterPressure10 ?? null, { digits: 1, unit: 'MPa', round: true });
   const wf = numberField('wf', '送水量', base.waterFlow ?? null, { unit: 'L/分' });
   const rf = numberField('rf', '排水量', base.returnFlow ?? null, { unit: 'L/分' });
-  const wt = selectField('wt', '送水の種類', base.waterType ?? '2', WATER_TYPES, { blank: false });
-  const core = numberField('core', '採取したコアの長さ', current?.coreCm ?? null, { unit: 'cm' });
+  const wt = selectField('wt', '水の種類', base.waterType ?? '2', WATER_TYPES, { blank: false });
   const range = h('p', { class: 'calc-line' });
   const speedBox = calcBox();
-  const coreBox = calcBox();
-  let pieces = [...(current?.pieces ?? [])];
 
+  const refresh = () => {
+    const b = bottom.peek();
+    if (!b) { range.textContent = ''; speedBox.replaceChildren(); return; }
+    const top = topAmong(hole.runs, id, b);
+    const r = drillResult(b, minutes.peek() ?? null, top, hole.spts);
+    const from = drillStartMm(top, b, hole.spts);
+    range.textContent = `掘削区間 ${formatScaled(from, 3, 2)}〜${formatDepth(b)} m`;
+    calcRows(speedBox, [
+      ...(r.sptMm > 0 ? [['標準貫入試験で進んだ長さ', `${formatScaled(r.sptMm, 1, 0)} cm（差し引き済み）`] as [string, string]] : []),
+      ['掘削した長さ', `${formatScaled(r.drilledMm, 1, 0)} cm`],
+      ['削孔速度', r.speed === null ? '―' : `${r.speed} cm/h`],
+    ]);
+  };
+  const fromTimes = () => {
+    const m = minutesBetween(start.read(), end.read());
+    if (m !== null) minutes.set(m);
+    refresh();
+  };
+  const stamp = (f: typeof start, label: string) => h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => { f.set(nowTime()); fromTimes(); } }, label);
+  for (const f of [start, end]) f.input.addEventListener('change', fromTimes);
+  for (const f of [bottom, minutes]) f.input.addEventListener('input', refresh);
+  refresh();
+
+  return recordForm({
+    hole, recordKey: 'runs', editId: current?.id ?? null, title: `${hole.name} 掘進`, where: 'field',
+    body: [
+      bottom.node, range,
+      h('section', { class: 'card' },
+        h('h2', { class: 'card-heading' }, '掘削時間'),
+        row(start, end),
+        h('div', { class: 'two-buttons' }, stamp(start, '今を開始に'), stamp(end, '今を休止に')),
+        minutes.node,
+        speedBox,
+      ),
+      h('section', { class: 'card' },
+        h('h2', { class: 'card-heading' }, '掘進条件'),
+        !current && last ? h('p', { class: 'hint' }, '前の区間と同じ値を入れてあります。変わったところだけ直してください。') : null,
+        bit.node, row(rpm, feed), row(wf, rf), row(wp, wt),
+        h('p', { class: 'hint' }, '給圧と送水圧は、電子納品に合わせて 0.1 MPa 単位に丸めます。'),
+      ),
+    ],
+    read: () => ({
+      id, bottomCm: required(bottom, '下端深度'), minutes: minutes.read(), startTime: start.read(), endTime: end.read(), feed10: feed.read(), rpm: rpm.read(),
+      waterPressure10: wp.read(), waterFlow: wf.read(), returnFlow: rf.read(), waterType: wt.read(), bit: bit.read(), coreCm: current?.coreCm ?? null, pieces: current?.pieces ?? [],
+    }),
+    warnings: (r) => {
+      const res = runResult(r, topAmong(hole.runs, id, r.bottomCm), hole.spts);
+      const out: string[] = [];
+      if (r.minutes === null) out.push('掘削時間が空のため、削孔速度を計算できません');
+      else if (res.drilledMm <= 0) out.push('標準貫入試験の区間を除くと、掘削した長さが 0 です');
+      if (res.lengthCm > 100) out.push(`区間の長さが 1 m を超えています（${res.lengthCm} cm）`);
+      return out;
+    },
+    next: { label: '保存して次の区間へ', path: `/boring/holes/${hole.id}/runs/new` },
+  });
+};
+
+// ---------- コア（採取率・最大コア長・RQD）：事務所で入力する部分 ----------
+
+const coreForm = (hole: Hole, current: Run): HTMLElement => {
+  const top = topAmong(hole.runs, current.id, current.bottomCm);
+  const length = current.bottomCm - top;
+  const core = numberField('core', '採取したコアの長さ', current.coreCm, { unit: 'cm' });
+  const coreBox = calcBox();
+  let pieces = [...current.pieces];
   const pieceInput = h('input', { id: 'piece', class: 'number-input small', type: 'text', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'コア 1 本の長さ' });
   const chips = h('div', { class: 'chips' });
   const readPiece = () => {
-    const text = pieceInput.value.trim();
+    const text = normalizeDigits(pieceInput.value).trim();
     if (!text) return;
-    const v = Number(text.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+    const v = Number(text);
     if (!Number.isInteger(v) || v <= 0) throw new InputError('コア 1 本の長さは 1 以上の整数（cm）で入力してください');
     pieces.push(v);
     pieceInput.value = '';
@@ -66,88 +131,30 @@ const runForm: FormBuilder<'runs'> = (hole, current) => {
   pieceInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addPiece(); } });
   const addButton = h('button', { type: 'button', class: 'btn btn-secondary add-piece', onclick: addPiece }, '追加');
   keepFocusOnPress(addButton);
-
-  const draft = (): Run | null => {
-    const b = bottom.peek();
-    if (!b) return null;
-    return {
-      id, bottomCm: b, minutes: minutes.peek() ?? null, startTime: '', endTime: '', feed10: null, rpm: null, waterPressure10: null, waterFlow: null, returnFlow: null,
-      waterType: '', coreCm: core.peek() ?? null, pieces,
-    };
-  };
   const refresh = () => {
-    const d = draft();
     chips.replaceChildren(...pieces.map((p, i) => h('button', {
       type: 'button', class: 'chip', 'aria-label': `${p} cm を取り消す`, onclick: () => { pieces = pieces.filter((_, j) => j !== i); refresh(); },
     }, `${p} cm ×`)));
-    if (!d) { range.textContent = ''; speedBox.replaceChildren(); coreBox.replaceChildren(); return; }
-    const top = topOf(d.bottomCm);
-    const r = runResult(d, top, hole.spts);
-    range.textContent = `区間 ${formatDepth(top)}〜${formatDepth(d.bottomCm)} m（${r.lengthCm} cm）`;
-    calcRows(speedBox, [
-      ['標準貫入試験で進んだ長さ（予備打ちを含む）', `${formatScaled(r.sptMm, 1, 0)} cm`],
-      ['削孔した長さ', `${formatScaled(r.drilledMm, 1, 0)} cm`],
-      ['削孔速度', r.speed === null ? '―' : `${r.speed} cm/h`],
-    ]);
-    calcRows(coreBox, [
-      ['コア採取率', r.recovery === null ? '―' : `${r.recovery} %`], ['最大コア長', `${r.maxCoreCm} cm`], ['RQD（10 cm 以上の合計）', `${r.rqd} %`],
-    ]);
+    const r = runResult({ ...current, coreCm: core.peek() ?? null, pieces }, top, hole.spts);
+    calcRows(coreBox, [['コア採取率', r.recovery === null ? '―' : `${r.recovery} %`], ['最大コア長', `${r.maxCoreCm} cm`], ['RQD（10 cm 以上の合計）', `${r.rqd} %`]]);
   };
-  const fromTimes = () => {
-    const m = minutesBetween(start.read(), end.read());
-    if (m !== null) minutes.set(m);
-    refresh();
-  };
-  const stamp = (f: typeof start, label: string) => h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => { f.set(nowTime()); fromTimes(); } }, label);
-  for (const f of [start, end]) f.input.addEventListener('change', fromTimes);
-  for (const f of [bottom, minutes, core]) f.input.addEventListener('input', refresh);
+  core.input.addEventListener('input', refresh);
   refresh();
-
+  const nextRun = hole.runs.find((r) => r.bottomCm > current.bottomCm);
   return recordForm({
-    hole, recordKey: 'runs', editId: current?.id ?? null, title: `${hole.name} 掘進記録`,
+    hole, recordKey: 'runs', editId: current.id, title: `${hole.name} コア`, where: 'office', listPath: `/boring/holes/${hole.id}/core`, noDelete: true, nextOnEdit: true,
     body: [
-      bottom.node, range,
-      h('section', { class: 'card' },
-        h('h2', { class: 'card-heading' }, '削孔時間'),
-        minutes.node,
-        h('p', { class: 'hint' }, '標準貫入試験・ロッド継ぎなど、掘っていない時間は含めません。時刻から計算することもできます。'),
-        row(start, end),
-        h('div', { class: 'two-buttons' }, stamp(start, '今を開始に'), stamp(end, '今を終了に')),
-        speedBox,
-      ),
-      h('section', { class: 'card' },
-        h('h2', { class: 'card-heading' }, '掘進条件'),
-        !current && last ? h('p', { class: 'hint' }, '前の区間と同じ値を入れてあります。変わったところだけ直してください。') : null,
-        row(feed, rpm), row(wp, wt), row(wf, rf),
-      ),
-      h('section', { class: 'card' },
-        h('h2', { class: 'card-heading' }, 'コア'),
-        core.node,
-        h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => { const b = bottom.peek(); if (b) { core.set(b - topOf(b)); refresh(); } } }, '全長を採取（100 %）'),
-        h('label', { class: 'field-label', for: 'piece' }, '棒状コア 1 本ごとの長さ'),
-        h('div', { class: 'num-row' }, pieceInput, h('span', { class: 'unit' }, 'cm'), addButton),
-        pieceError,
-        chips,
-        h('p', { class: 'hint' }, '10 cm 以上のコアをすべて入れてください。すべて 10 cm 未満なら、一番長い 1 本だけ入れます（最大コア長になります）。'),
-        coreBox,
-      ),
+      h('p', { class: 'calc-line big' }, `${formatDepth(top)}〜${formatDepth(current.bottomCm)} m（${length} cm）`),
+      core.node,
+      h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => { core.set(length); refresh(); } }, '全長を採取（100 %）'),
+      h('label', { class: 'field-label', for: 'piece' }, '棒状コア 1 本ごとの長さ'),
+      h('div', { class: 'num-row' }, pieceInput, h('span', { class: 'unit' }, 'cm'), addButton),
+      pieceError, chips,
+      h('p', { class: 'hint' }, '10 cm 以上のコアをすべて入れてください。すべて 10 cm 未満なら、一番長い 1 本だけ入れます（最大コア長になります）。'),
+      coreBox,
     ],
-    read: () => {
-      readPiece();
-      return {
-        id, bottomCm: required(bottom, '下端深度'), minutes: minutes.read(), startTime: start.read(), endTime: end.read(), feed10: feed.read(), rpm: rpm.read(),
-        waterPressure10: wp.read(), waterFlow: wf.read(), returnFlow: rf.read(), waterType: wt.read(), coreCm: core.read(), pieces,
-      };
-    },
-    warnings: (r) => {
-      const res = runResult(r, topOf(r.bottomCm), hole.spts);
-      const out: string[] = [];
-      if (r.minutes === null) out.push('削孔時間が空のため、削孔速度を計算できません');
-      else if (res.drilledMm <= 0) out.push('標準貫入試験の区間を除くと、削孔した長さが 0 です');
-      if (res.lengthCm > 100) out.push(`区間の長さが 1 m を超えています（${res.lengthCm} cm）`);
-      return out;
-    },
-    next: { label: '保存して次の区間へ', path: `/boring/holes/${hole.id}/runs/new` },
+    read: () => { readPiece(); return { ...current, coreCm: core.read(), pieces }; },
+    next: nextRun ? { label: '保存して次の区間へ', path: `/boring/holes/${hole.id}/runs/${nextRun.id}/core` } : undefined,
   });
 };
 
@@ -192,7 +199,7 @@ const sptForm: FormBuilder<'spts'> = (hole, current) => {
   refresh();
 
   return recordForm({
-    hole, recordKey: 'spts', editId: current?.id ?? null, title: `${hole.name} 標準貫入試験`,
+    hole, recordKey: 'spts', editId: current?.id ?? null, title: `${hole.name} 標準貫入試験`, where: 'field',
     body: [
       row(start, seating),
       h('p', { class: 'hint' }, '予備打ちの区間も、削孔速度を計算するときに差し引きます。'),
@@ -205,17 +212,66 @@ const sptForm: FormBuilder<'spts'> = (hole, current) => {
   });
 };
 
-// ---------- 作業日報 ----------
+// ---------- 作業日 ----------
 
 const dayForm: FormBuilder<'days'> = (hole, current) => {
   const id = current?.id ?? newId();
   const last = hole.days.filter((d) => d.id !== id).at(-1);
+  const waterOf = (status: string) => {
+    const w = current && hole.waters.find((x) => x.date === current.date && x.status === status);
+    return w ? waterDepthCm(w) : null;
+  };
+  const before = waterOf('1');
+  const after = waterOf('3');
   const date = textField('date', '日付', current?.date ?? today(), { type: 'date' });
-  const depth = numberField('depth', 'その日の終わりの掘進深度', current?.depthCm ?? (deepestCm(hole) || null), { digits: 2, unit: 'm', hint: current ? undefined : '記録のある一番深い深度を入れてあります。' });
-  const casing = numberField('casing', 'ケーシング下端深度', current ? current.casingCm : last?.casingCm ?? null, { digits: 2, unit: 'm', hint: '入れていない日は空欄' });
+  const waterBefore = numberField('waterBefore', '作業前水位', before, { digits: 2, unit: 'm', negative: (before ?? 0) < 0 });
+  const waterAfter = numberField('waterAfter', '作業後水位', after, { digits: 2, unit: 'm', negative: (after ?? 0) < 0 });
+  const depth = numberField('depth', 'その日の終わりの掘進深度', current?.depthCm ?? (deepestCm(hole) || null), { digits: 2, unit: 'm', hint: !current && deepestCm(hole) ? '記録のある一番深い深度を入れてあります。' : undefined });
+
+  const casings = h('div', { class: 'casing-rows' });
+  let rows: Array<{ node: HTMLElement; diameter: Field<string>; bottom: Field<number | null> }> = [];
+  const addCasing = (diameterMm: number | null, bottomCm: number | null) => {
+    const diameter = textField('casingDiameter', '径（mm）', diameterMm === null ? '' : String(diameterMm), { suggestions: CASING_DIAMETERS.map(String) });
+    diameter.input.setAttribute('inputmode', 'numeric');
+    const bottom = numberField('casingBottom', '下端深度', bottomCm, { digits: 2, unit: 'm' });
+    const item = {
+      diameter, bottom,
+      node: h('div', { class: 'casing-row' }, diameter.node, bottom.node,
+        h('button', { type: 'button', class: 'btn btn-secondary casing-remove', 'aria-label': 'この段を消す', onclick: () => { rows = rows.filter((r) => r !== item); item.node.remove(); } }, '×')),
+    };
+    rows.push(item);
+    casings.append(item.node);
+  };
+  const initial = current ? current.casings : last?.casings ?? [];
+  for (const c of initial) addCasing(c.diameterMm, c.bottomCm);
+  if (initial.length === 0) addCasing(null, null);
+  const readCasings = (): Casing[] => rows.flatMap((r) => {
+    const text = normalizeDigits(r.diameter.read());
+    const bottomCm = r.bottom.read();
+    if (!text && bottomCm === null) return [];
+    if (text && !/^[1-9]\d{0,3}$/.test(text)) throw new InputError('ケーシングの径は整数（mm）で入力してください');
+    if (bottomCm === null) throw new InputError('ケーシングの下端深度を入力してください');
+    return [{ diameterMm: text ? Number(text) : null, bottomCm }];
+  });
   return recordForm({
-    hole, recordKey: 'days', editId: current?.id ?? null, title: `${hole.name} 作業日報`, body: [date.node, depth.node, casing.node],
-    read: () => ({ id, date: date.read(), depthCm: required(depth, '掘進深度'), casingCm: casing.read() }),
+    hole, recordKey: 'days', editId: current?.id ?? null, title: `${hole.name} 作業日`, where: 'field',
+    body: [
+      date.node, row(waterBefore, waterAfter),
+      h('p', { class: 'hint' }, '地表面（GL）からの深さです。水位が認められないときは空けておきます。'),
+      depth.node,
+      h('section', { class: 'card' },
+        h('h2', { class: 'card-heading' }, 'ケーシング'),
+        !current && initial.length ? h('p', { class: 'hint' }, '前の作業日と同じ値を入れてあります。') : null,
+        casings,
+        h('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-action': 'add-casing', onclick: () => addCasing(null, null) }, '＋ 別の径を追加')),
+    ],
+    read: () => {
+      const list = readCasings();
+      return { id, date: date.read(), depthCm: required(depth, '掘進深度'), casingCm: list.length ? Math.max(...list.map((c) => c.bottomCm)) : null, casings: list };
+    },
+    save: (day) => repository.saveDay(hole.id, day, { before: waterBefore.read(), after: waterAfter.read() }),
+    remove: () => repository.deleteDay(hole.id, id),
+    removeDetail: 'この日の作業前水位・作業後水位も消えます。',
   });
 };
 
@@ -242,64 +298,75 @@ const waterForm: FormBuilder<'waters'> = (hole, current) => {
   });
 };
 
-// ---------- 地層・コア観察 ----------
+// ---------- 地質：現場で入力する部分 ----------
+
+const rockText = (rock: Layer['rock']) => (rock ? `岩石・土コード：${rock.codes.map((c) => c.code).join(' / ')}` : '岩石・土コード：なし（電子納品のときに柱状図ソフトで選びます）');
 
 const layerForm: FormBuilder<'layers'> = (hole, current) => {
   const id = current?.id ?? newId();
   const others = hole.layers.filter((l) => l.id !== id);
-  const topOf = (b: number) => Math.max(0, ...others.map((l) => l.bottomCm).filter((x) => x < b));
   const bottom = numberField('bottom', '下端深度', current?.bottomCm ?? null, { digits: 2, unit: 'm', autofocus: true });
   const range = h('p', { class: 'calc-line' });
-  const known = (name: string) => others.find((l) => l.name === name) ?? findSoilName(name);
-  const name = textField('name', '土質・地質名', current?.name ?? '', { suggestions: uniq([...others.map((l) => l.name), ...SOIL_NAMES.map((s) => s.name)]), hint: '候補から選ぶと記号とコードが入ります。候補にない名称も入力できます。' });
-  const symbol = textField('symbol', '記号', current?.symbol ?? '');
-  let rock = current?.rock ?? null;
-  const rockLine = h('p', { class: 'hint' });
+  const name = textField('name', '地質名', current?.name ?? '', { suggestions: uniq([...others.map((l) => l.name), ...SOIL_NAMES.map((s) => s.name)]) });
   const colors = uniq([...hole.layers.map((l) => l.color), ...COLOR_NAMES]);
   const color = textField('color', '色調', current?.color ?? '', { suggestions: colors });
   const change = numberField('change', '変わる深度', current?.colorChangeCm ?? null, { digits: 2, unit: 'm' });
   const after = textField('after', '変わった後の色調', current?.colorAfter ?? '', { suggestions: colors });
-  const note = textField('note', '観察記事', current?.note ?? '', { area: true });
-  const density = selectField('density', '相対密度（砂質土・礫質土）', current?.density ?? '', DENSITIES);
-  const consistency = selectField('consistency', '相対稠度（粘性土）', current?.consistency ?? '', CONSISTENCIES);
-  const hardness = selectField('hardness', '硬軟', current?.hardness ?? '', HARDNESSES);
-  const shape = selectField('shape', 'コアの形状', current?.coreShape ?? '', CORE_SHAPES);
-  const crack = selectField('crack', '割れ目の状態', current?.crack ?? '', CRACKS);
-  const weathering = selectField('weathering', '風化の程度', current?.weathering ?? '', WEATHERINGS);
-  const alteration = selectField('alteration', '熱水変質', current?.alteration ?? '', ALTERATIONS);
-  const rockClass = selectField('rockClass', '岩級区分', current?.rockClass ?? '', ROCK_CLASSES);
-
-  const showRock = () => { rockLine.textContent = rock ? `岩石・土コード：${rock.codes.map((c) => c.code).join(' / ')}` : '岩石・土コード：なし（電子納品のときに柱状図ソフトで選びます）'; };
-  const onName = () => {
-    const k = known(name.read());
-    rock = k?.rock ?? null;
-    if (k) symbol.set(k.symbol);
-    showRock();
-  };
-  // 候補を選んだときは input、手で書いたときは change で確定する
-  name.input.addEventListener('change', onName);
-  name.input.addEventListener('input', () => { if (known(name.read())) onName(); });
-  const refresh = () => { const b = bottom.peek(); range.textContent = b ? `区間 ${formatDepth(topOf(b))}〜${formatDepth(b)} m` : ''; };
+  const note = textField('note', '記事', current?.note ?? '', { area: true });
+  const refresh = () => { const b = bottom.peek(); range.textContent = b ? `区間 ${formatDepth(topAmong(hole.layers, id, b))}〜${formatDepth(b)} m` : ''; };
   bottom.input.addEventListener('input', refresh);
   refresh();
-  showRock();
-  const isRock = Boolean(current ? current.hardness || current.coreShape || current.rockClass : hole.header.logStyle === '21' && others.some((l) => l.hardness));
-
   return recordForm({
-    hole, recordKey: 'layers', editId: current?.id ?? null, title: `${hole.name} コア観察（地層）`,
+    hole, recordKey: 'layers', editId: current?.id ?? null, title: `${hole.name} 地質`, where: 'field',
     body: [
-      bottom.node, range, name.node, symbol.node, rockLine, color.node,
+      bottom.node, range, name.node, color.node,
       group('層の途中で色調が変わるとき', Boolean(current?.colorChangeCm), row(change, after)),
       note.node,
-      group('土の区分', !isRock, density.node, consistency.node),
-      group('岩の区分', isRock, row(hardness, shape), row(crack, weathering), row(alteration, rockClass)),
+    ],
+    read: (): Layer => {
+      const n = name.read();
+      // 記号と岩石・土コードは地質名から決める。名称を変えていなければ、事務所で直した記号を残す
+      const known = others.find((l) => l.name === n) ?? findSoilName(n);
+      const code = current && current.name === n ? current : { symbol: known?.symbol ?? '', rock: known?.rock ?? null };
+      return {
+        density: '', consistency: '', hardness: '', coreShape: '', crack: '', weathering: '', alteration: '', rockClass: '', ...current,
+        id, bottomCm: required(bottom, '下端深度'), name: n, symbol: code.symbol, rock: code.rock, color: color.read(), colorChangeCm: change.read(),
+        colorAfter: change.read() === null ? '' : after.read(), note: note.read(),
+      };
+    },
+    next: { label: '保存して次の層へ', path: `/boring/holes/${hole.id}/layers/new` },
+  });
+};
+
+// ---------- コアの区分：事務所で入力する部分 ----------
+
+const classForm = (hole: Hole, current: Layer): HTMLElement => {
+  const symbol = textField('symbol', '記号', current.symbol);
+  const density = selectField('density', '相対密度（砂質土・礫質土）', current.density, DENSITIES);
+  const consistency = selectField('consistency', '相対稠度（粘性土）', current.consistency, CONSISTENCIES);
+  const hardness = selectField('hardness', '硬軟', current.hardness, HARDNESSES);
+  const shape = selectField('shape', 'コアの形状', current.coreShape, CORE_SHAPES);
+  const crack = selectField('crack', '割れ目の状態', current.crack, CRACKS);
+  const weathering = selectField('weathering', '風化の程度', current.weathering, WEATHERINGS);
+  const alteration = selectField('alteration', '熱水変質', current.alteration, ALTERATIONS);
+  const rockClass = selectField('rockClass', '岩級区分', current.rockClass, ROCK_CLASSES);
+  const rock = Boolean(current.hardness || current.coreShape || current.rockClass);
+  const soil = Boolean(current.density || current.consistency);
+  const nextLayer = hole.layers.find((l) => l.bottomCm > current.bottomCm);
+  return recordForm({
+    hole, recordKey: 'layers', editId: current.id, title: `${hole.name} コアの区分`, where: 'office', listPath: `/boring/holes/${hole.id}/class`, noDelete: true, nextOnEdit: true,
+    body: [
+      h('p', { class: 'calc-line big' }, `${formatDepth(topAmong(hole.layers, current.id, current.bottomCm))}〜${formatDepth(current.bottomCm)} m　${current.name}`),
+      current.note ? h('p', { class: 'hint note-quote' }, current.note) : null,
+      symbol.node, h('p', { class: 'hint' }, rockText(current.rock)),
+      group('土の区分', soil || !rock, density.node, consistency.node),
+      group('岩の区分', rock || !soil, row(hardness, shape), row(crack, weathering), row(alteration, rockClass)),
     ],
     read: () => ({
-      id, bottomCm: required(bottom, '下端深度'), name: name.read(), symbol: symbol.read(), rock, color: color.read(), colorChangeCm: change.read(),
-      colorAfter: change.read() === null ? '' : after.read(), note: note.read(), density: density.read(), consistency: consistency.read(), hardness: hardness.read(),
+      ...current, symbol: symbol.read(), density: density.read(), consistency: consistency.read(), hardness: hardness.read(),
       coreShape: shape.read(), crack: crack.read(), weathering: weathering.read(), alteration: alteration.read(), rockClass: rockClass.read(),
     }),
-    next: { label: '保存して次の層へ', path: `/boring/holes/${hole.id}/layers/new` },
+    next: nextLayer ? { label: '保存して次の層へ', path: `/boring/holes/${hole.id}/layers/${nextLayer.id}/class` } : undefined,
   });
 };
 
@@ -357,5 +424,17 @@ export function recordFormScreen(key: RecordKey) {
     const record = (hole[key] as Array<{ id: string }>).find((r) => r.id === recordId);
     if (!record) throw new Error('記録が見つかりません（削除された可能性があります）');
     return (FORMS[key] as (h: Hole, r: unknown) => HTMLElement)(hole, record);
+  };
+}
+
+/** 掘進・地質の記録に、事務所で入力する部分を足す画面 */
+export function officeFormScreen(part: 'core' | 'class') {
+  return async ({ holeId, recordId }: Params): Promise<HTMLElement> => {
+    const { hole } = await repository.getHoleView(holeId);
+    const run = part === 'core' ? hole.runs.find((r) => r.id === recordId) : undefined;
+    if (run) return coreForm(hole, run);
+    const layer = part === 'class' ? hole.layers.find((l) => l.id === recordId) : undefined;
+    if (layer) return classForm(hole, layer);
+    throw new Error('記録が見つかりません（削除された可能性があります）');
   };
 }

@@ -1,3 +1,5 @@
+import { findPerson, machinesFor, peopleFor, type MachineKind, type Role } from '../../../../master';
+import { comboBox, type ComboItem } from '../../../../ui/components/comboBox';
 import { h, type Child } from '../../../../ui/dom';
 import type { Option } from '../../domain/codes';
 import { formatScaled, parseScaled } from '../../domain/validation';
@@ -32,6 +34,8 @@ export interface NumberOptions {
   unit?: string;
   hint?: string;
   negative?: boolean;
+  /** 細かい桁を断らずに四捨五入する（圧力など、電子納品が小数 1 桁の値） */
+  round?: boolean;
   autofocus?: boolean;
 }
 
@@ -44,14 +48,17 @@ export function numberField(key: string, label: string, value: number | null, o:
     id, class: 'number-input small', type: 'text', inputmode: o.negative ? 'text' : digits ? 'decimal' : 'numeric', autocomplete: 'off', value: show(value),
     'data-autofocus': o.autofocus,
   });
+  const read = (): number | null => {
+    const extra = o.round ? 3 : 0;
+    const r = parseScaled(input.value, digits + extra, label, { negative: o.negative });
+    if (!r.ok) throw new InputError(r.message);
+    return r.value === null || !extra ? r.value : Math.round(r.value / 10 ** extra);
+  };
+  if (o.round) input.addEventListener('change', () => { try { input.value = show(read()); } catch { /* 保存のときに知らせる */ } });
   return make(
     wrap(id, key, label, h('div', { class: 'num-row' }, input, o.unit ? h('span', { class: 'unit' }, o.unit) : null), o.hint ? h('p', { class: 'hint' }, o.hint) : null),
     input,
-    () => {
-      const r = parseScaled(input.value, digits, label, { negative: o.negative });
-      if (!r.ok) throw new InputError(r.message);
-      return r.value;
-    },
+    read,
     (v) => { input.value = show(v); },
   );
 }
@@ -65,8 +72,11 @@ export function required(field: Field<number | null>, label: string): number {
 
 export interface TextOptions {
   hint?: string;
-  /** 候補（自由入力もできる） */
+  /** 候補（▼ から選べる。自由入力もできる） */
   suggestions?: string[];
+  /** 候補を開くたびに作る場合 */
+  items?: () => ComboItem[];
+  onPick?: (item: ComboItem) => void;
   area?: boolean;
   placeholder?: string;
   type?: 'text' | 'date' | 'time';
@@ -74,13 +84,14 @@ export interface TextOptions {
 
 export function textField(key: string, label: string, value: string, o: TextOptions = {}): Field<string> {
   const id = nextId(key);
-  const listId = o.suggestions?.length ? `${id}-list` : undefined;
   const input = o.area
     ? h('textarea', { id, class: 'text-input note-input', rows: 5, placeholder: o.placeholder })
-    : h('input', { id, class: 'text-input', type: o.type ?? 'text', autocomplete: 'off', placeholder: o.placeholder, list: listId });
+    : h('input', { id, class: 'text-input', type: o.type ?? 'text', autocomplete: 'off', placeholder: o.placeholder });
   input.value = value;
+  const items = o.items ?? (o.suggestions?.length ? () => o.suggestions!.map((s) => ({ value: s })) : null);
+  const control = items && input instanceof HTMLInputElement ? comboBox(input, items, o.onPick) : input;
   return make(
-    wrap(id, key, label, input, listId ? h('datalist', { id: listId }, ...o.suggestions!.map((s) => h('option', { value: s }))) : null, o.hint ? h('p', { class: 'hint' }, o.hint) : null),
+    wrap(id, key, label, control, o.hint ? h('p', { class: 'hint' }, o.hint) : null),
     input, () => input.value.trim(), (v) => { input.value = v; },
   );
 }
@@ -115,3 +126,25 @@ export const nowTime = (): string => {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
+
+/** 機械の欄（一覧から選ぶ・直接書く） */
+export const machineField = (key: string, kind: MachineKind, value: string): Field<string> =>
+  textField(key, kind, value, { items: () => machinesFor(kind).map((v) => ({ value: v })) });
+
+/** 名前と登録番号の欄。名前を選ぶ（または一覧にある名前を書く）と、番号も入る */
+export function personFields(key: string, role: Role, label: string, name: string, no: string | null): { name: Field<string>; no: Field<string> | null; nodes: HTMLElement[] } {
+  const noField = no === null ? null : textField(`${key}No`, '地質調査技士の登録番号', no);
+  noField?.input.setAttribute('inputmode', 'numeric');
+  let auto = '';
+  const fill = (n: string) => {
+    if (!noField) return;
+    const found = findPerson(n)?.no ?? '';
+    // 手で書いた番号は消さない。名前を変えたら、前の人の番号は残さない
+    if (found || noField.read() === auto || noField.read() === findPerson(name)?.no) noField.set(found);
+    auto = noField.read();
+  };
+  const nameField = textField(key, label, name, { items: () => peopleFor(role).map((p) => ({ value: p.name, note: p.no })) });
+  let last = name;
+  nameField.input.addEventListener('change', () => { const n = nameField.read(); if (n !== last) { last = n; fill(n); } });
+  return { name: nameField, no: noField, nodes: [nameField.node, ...(noField ? [noField.node] : [])] };
+}

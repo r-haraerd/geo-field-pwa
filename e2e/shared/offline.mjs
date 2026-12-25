@@ -29,7 +29,7 @@ const url = page.url();
 await page.close();
 page = await open(url.replace(/\/runs\/new$/, ''));
 await page.waitForSelector('.hole-depth');
-check('圏外で開き直しても残る', [(await page.textContent('.hole-depth')).trim(), (await page.textContent('[data-kind="runs"] .card-meta')).trim()], ['掘進深度 1.00 m', '0.00〜1.00 m　273 cm/h（1 件）']);
+check('圏外で開き直しても残る', [(await page.textContent('.hole-depth')).trim(), (await page.textContent('[data-kind="runs"] .kind-state')).trim()], ['掘進深度 1.00 m', '0.00〜1.00 m　273 cm/h（1 件）']);
 check('試験ごとの色', await page.evaluate(() => [document.documentElement.dataset.module, document.querySelector('meta[name=theme-color]').content]), ['boring', '#6b4420']);
 // 統合前の簡易貫入アプリのバックアップを、最初の画面から取り込む
 await page.goto(base); await page.waitForSelector('.module-card');

@@ -10,6 +10,8 @@ import { fileTimestamp, safeFileName, saveFile } from '../../../../ui/fileSave';
 import { renderProjectDbResult } from '../../../../ui/components/projectDbResult';
 import { fetchProjectRecord, projectDbAvailable } from '../../../../api/projectDb';
 import { appConfig } from '../../../../config';
+import { peopleFor, rememberPerson } from '../../../../master';
+import { comboBox } from '../../../../ui/components/comboBox';
 
 const FIELDS: Array<{ key: keyof DeliveryInfo; label: string; placeholder: string }> = [
   { key: 'surveyTitle', label: '調査件名', placeholder: '例：令和○年度 ○○地区地質調査業務委託' },
@@ -40,7 +42,9 @@ export function deliverySection(snapshot: ProjectSnapshot): HTMLElement {
       value: project.delivery ? project.delivery[key] : (key === 'contractorName' ? appConfig.defaultContractorName : ''),
     });
     inputs[key] = input;
-    return [h('label', { class: 'field-label', for: `delivery-${key}` }, label), input];
+    if (key === 'testerName') input.addEventListener('change', () => rememberPerson(input.value, '', '試験者'));
+    return [h('label', { class: 'field-label', for: `delivery-${key}` }, label),
+      key === 'testerName' ? comboBox(input, () => peopleFor('試験者').map((x) => ({ value: x.name }))) : input];
   }).flat();
 
   /** 入力値を検証して保存し、出力に使う情報を返す（問題があれば null） */

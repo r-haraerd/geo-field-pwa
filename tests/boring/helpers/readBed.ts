@@ -65,7 +65,7 @@ export function readBed(name: string): { snapshot: ProjectSnapshot; hole: Hole; 
       id: id(), bottomCm, minutes, startTime: '', endTime: '',
       feed10: Math.round(Number(text(feeds.get(bottomCm)!, '給圧条件_給圧')) * 10), rpm: Number(text(rpms.get(bottomCm)!, '回転数_回転数')),
       waterPressure10: Math.round(Number(text(w, '送水条件_送水圧')) * 10), waterFlow: Number(text(w, '送水条件_送水量')), returnFlow: Number(text(w, '送水条件_排水量')),
-      waterType: text(w, '送水条件_送水種類コード'), coreCm: Math.round((Number(text(cores.get(bottomCm)!, 'コア採取率_採取率')) * length) / 100),
+      bit: '', waterType: text(w, '送水条件_送水種類コード'), coreCm: Math.round((Number(text(cores.get(bottomCm)!, 'コア採取率_採取率')) * length) / 100),
       pieces: [max, rest].filter((v) => v > 0),
     };
   });
@@ -103,11 +103,12 @@ export function readBed(name: string): { snapshot: ProjectSnapshot; hole: Hole; 
       coreJudgeName: t('調査会社_コア鑑定者_氏名'), drillerName: t('調査会社_ボーリング責任者_氏名'), drillerNo: t('調査会社_ボーリング責任者_地質調査技士登録番号'),
     },
     runs, spts, layers, samples: [],
-    days: all(core, '削孔工程').map((n) => ({ id: id(), date: text(n, '削孔工程_測定年月日'), depthCm: cm(text(n, '削孔工程_削孔深度')), casingCm: text(n, '削孔工程_ケーシング下端深度') ? cm(text(n, '削孔工程_ケーシング下端深度')) : null })),
+    days: all(core, '削孔工程').map((n) => ({ id: id(), date: text(n, '削孔工程_測定年月日'), depthCm: cm(text(n, '削孔工程_削孔深度')), casingCm: text(n, '削孔工程_ケーシング下端深度') ? cm(text(n, '削孔工程_ケーシング下端深度')) : null, casings: [] })),
     waters: all(core, '孔内水位').map((n) => ({ id: id(), date: text(n, '孔内水位_測定年月日'), status: text(n, '孔内水位_削孔状況コード'), readingCm: cm(text(n, '孔内水位_孔内水位')) + 50, datumCm: 50 })),
     bores: all(core, '孔径孔壁保護').map((n) => ({ id: id(), bottomCm: cm(text(n, '孔径孔壁保護_下端深度')), diameterMm: Number(text(n, '孔径孔壁保護_孔径')), protect: text(n, '孔径孔壁保護_孔壁保護コード'), reason: '' })),
     tubes: all(core, 'コアチューブビット').map((n) => ({ id: id(), bottomCm: cm(text(n, 'コアチューブビット_下端深度')), tubeName: text(n, 'コアチューブビット_コアチューブ名'), bitName: text(n, 'コアチューブビット_ビット名') })),
   };
+  for (const d of hole.days) d.casings = d.casingCm === null ? [] : [{ diameterMm: null, bottomCm: d.casingCm }];
   const project: Project = {
     id: 'project-0001', projectNumber: '00000', projectName: t('調査名'), createdAt: now, updatedAt: now,
     delivery: { surveyTitle: t('調査名'), clientName: t('発注機関名称'), clientCode: t('テクリスコード'), contractorName: t('調査会社_名称'), contractorTel: t('調査会社_TEL') },
