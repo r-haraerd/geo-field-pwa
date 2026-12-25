@@ -1,0 +1,587 @@
+{
+ "project": {
+  "id": "project-0001",
+  "projectNumber": "00000",
+  "projectName": "令和○年度 サンプル地区地質調査業務委託",
+  "createdAt": "2020-02-10T00:00:00.000Z",
+  "updatedAt": "2020-02-10T00:00:00.000Z",
+  "delivery": {
+   "surveyTitle": "令和○年度 サンプル地区地質調査業務委託",
+   "clientName": "サンプル土木事務所",
+   "clientCode": "00000000",
+   "contractorName": "サンプル地質株式会社",
+   "contractorTel": "000-000-0000"
+  }
+ },
+ "hole": {
+  "id": "hole-000001",
+  "projectId": "project-0001",
+  "holeNumber": 1,
+  "name": "B-1",
+  "status": "finished",
+  "createdAt": "2020-02-10T00:00:00.000Z",
+  "finishedAt": "2020-02-10T00:00:00.000Z",
+  "updatedAt": "2020-02-10T00:00:00.000Z",
+  "importedAt": null,
+  "header": {
+   "logStyle": "21",
+   "elevationCm": 1234,
+   "angle100": 0,
+   "slope100": 1000,
+   "purpose": "09",
+   "target": "10",
+   "address": "○○県○○市○○地内",
+   "lat": {
+    "d": "35",
+    "m": "40",
+    "s": "52.3450"
+   },
+   "lon": {
+    "d": "139",
+    "m": "46",
+    "s": "01.2340"
+   },
+   "coordMethod": "01",
+   "machine": "サンプル試錐機",
+   "engine": "サンプルエンジン",
+   "pump": "サンプルポンプ",
+   "chiefName": "主任太郎",
+   "chiefNo": "11111",
+   "agentName": "代理次郎",
+   "coreJudgeName": "鑑定三郎",
+   "drillerName": "試錐四郎",
+   "drillerNo": "22222"
+  },
+  "runs": [
+   {
+    "id": "id-000012",
+    "bottomCm": 100,
+    "minutes": 20,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 3,
+    "rpm": 100,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": []
+   },
+   {
+    "id": "id-000013",
+    "bottomCm": 200,
+    "minutes": 15,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 3,
+    "rpm": 100,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": []
+   },
+   {
+    "id": "id-000014",
+    "bottomCm": 300,
+    "minutes": 16,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 3,
+    "rpm": 100,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": []
+   },
+   {
+    "id": "id-000015",
+    "bottomCm": 400,
+    "minutes": 17,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 3,
+    "rpm": 100,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": []
+   },
+   {
+    "id": "id-000016",
+    "bottomCm": 500,
+    "minutes": 18,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 3,
+    "rpm": 100,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": []
+   },
+   {
+    "id": "id-000017",
+    "bottomCm": 600,
+    "minutes": 25,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 3,
+    "rpm": 100,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": []
+   },
+   {
+    "id": "id-000018",
+    "bottomCm": 700,
+    "minutes": 28,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 8,
+    "rpm": 160,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": [
+     4
+    ]
+   },
+   {
+    "id": "id-000019",
+    "bottomCm": 800,
+    "minutes": 45,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 8,
+    "rpm": 160,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 6,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": [
+     12
+    ]
+   },
+   {
+    "id": "id-000020",
+    "bottomCm": 900,
+    "minutes": 48,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 8,
+    "rpm": 160,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 2,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": [
+     8
+    ]
+   },
+   {
+    "id": "id-000021",
+    "bottomCm": 1000,
+    "minutes": 50,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 8,
+    "rpm": 160,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 2,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": [
+     15
+    ]
+   },
+   {
+    "id": "id-000022",
+    "bottomCm": 1100,
+    "minutes": 60,
+    "startTime": "",
+    "endTime": "",
+    "feed10": 8,
+    "rpm": 160,
+    "waterPressure10": 2,
+    "waterFlow": 6,
+    "returnFlow": 2,
+    "waterType": "2",
+    "coreCm": 100,
+    "pieces": [
+     9
+    ]
+   }
+  ],
+  "spts": [
+   {
+    "id": "id-000001",
+    "startCm": 115,
+    "seatingCm": 15,
+    "steps": [
+     {
+      "blows": 2,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 2,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 3,
+      "penetrationMm": 100
+     }
+    ]
+   },
+   {
+    "id": "id-000002",
+    "startCm": 215,
+    "seatingCm": 15,
+    "steps": [
+     {
+      "blows": 4,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 5,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 5,
+      "penetrationMm": 100
+     }
+    ]
+   },
+   {
+    "id": "id-000003",
+    "startCm": 315,
+    "seatingCm": 15,
+    "steps": [
+     {
+      "blows": 1,
+      "penetrationMm": 200
+     },
+     {
+      "blows": 2,
+      "penetrationMm": 100
+     }
+    ]
+   },
+   {
+    "id": "id-000004",
+    "startCm": 415,
+    "seatingCm": 15,
+    "steps": [
+     {
+      "blows": 6,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 6,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 7,
+      "penetrationMm": 100
+     }
+    ]
+   },
+   {
+    "id": "id-000005",
+    "startCm": 515,
+    "seatingCm": 15,
+    "steps": [
+     {
+      "blows": 8,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 9,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 12,
+      "penetrationMm": 100
+     }
+    ]
+   },
+   {
+    "id": "id-000006",
+    "startCm": 615,
+    "seatingCm": 15,
+    "steps": [
+     {
+      "blows": 15,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 20,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 15,
+      "penetrationMm": 40
+     }
+    ]
+   },
+   {
+    "id": "id-000007",
+    "startCm": 700,
+    "seatingCm": 0,
+    "steps": [
+     {
+      "blows": 38,
+      "penetrationMm": 100
+     },
+     {
+      "blows": 12,
+      "penetrationMm": 30
+     }
+    ]
+   },
+   {
+    "id": "id-000008",
+    "startCm": 800,
+    "seatingCm": 0,
+    "steps": [
+     {
+      "blows": 50,
+      "penetrationMm": 60
+     }
+    ]
+   },
+   {
+    "id": "id-000009",
+    "startCm": 900,
+    "seatingCm": 0,
+    "steps": [
+     {
+      "blows": 50,
+      "penetrationMm": 40
+     }
+    ]
+   },
+   {
+    "id": "id-000010",
+    "startCm": 1000,
+    "seatingCm": 0,
+    "steps": [
+     {
+      "blows": 50,
+      "penetrationMm": 20
+     }
+    ]
+   },
+   {
+    "id": "id-000011",
+    "startCm": 1100,
+    "seatingCm": 0,
+    "steps": [
+     {
+      "blows": 50,
+      "penetrationMm": 10
+     }
+    ]
+   }
+  ],
+  "layers": [
+   {
+    "id": "id-000023",
+    "bottomCm": 480,
+    "name": "崖錐堆積物",
+    "symbol": "Tl",
+    "rock": {
+     "group": "1",
+     "codes": [
+      {
+       "slot": "岩相",
+       "code": "111000000"
+      }
+     ]
+    },
+    "color": "褐",
+    "colorChangeCm": null,
+    "colorAfter": "",
+    "note": "架空の観察記事。角礫を主体とし、砂とシルトが混じる。\n全体にゆるい。",
+    "density": "20",
+    "consistency": "",
+    "hardness": "",
+    "coreShape": "",
+    "crack": "",
+    "weathering": "",
+    "alteration": "",
+    "rockClass": ""
+   },
+   {
+    "id": "id-000024",
+    "bottomCm": 610,
+    "name": "強風化頁岩",
+    "symbol": "Sh",
+    "rock": {
+     "group": "1",
+     "codes": [
+      {
+       "slot": "岩石",
+       "code": "111300012"
+      }
+     ]
+    },
+    "color": "灰褐",
+    "colorChangeCm": null,
+    "colorAfter": "",
+    "note": "架空の観察記事。風化により軟質化している。",
+    "density": "",
+    "consistency": "",
+    "hardness": "015",
+    "coreShape": "015",
+    "crack": "014",
+    "weathering": "055",
+    "alteration": "",
+    "rockClass": "960"
+   },
+   {
+    "id": "id-000025",
+    "bottomCm": 770,
+    "name": "中風化頁岩",
+    "symbol": "Sh",
+    "rock": {
+     "group": "1",
+     "codes": [
+      {
+       "slot": "岩石",
+       "code": "111300012"
+      }
+     ]
+    },
+    "color": "灰褐",
+    "colorChangeCm": null,
+    "colorAfter": "",
+    "note": "架空の観察記事。岩片状に採取される。",
+    "density": "",
+    "consistency": "",
+    "hardness": "014",
+    "coreShape": "014",
+    "crack": "013",
+    "weathering": "054",
+    "alteration": "",
+    "rockClass": "950"
+   },
+   {
+    "id": "id-000026",
+    "bottomCm": 1101,
+    "name": "砂岩",
+    "symbol": "Ss",
+    "rock": {
+     "group": "1",
+     "codes": [
+      {
+       "slot": "岩石",
+       "code": "111200002"
+      }
+     ]
+    },
+    "color": "暗灰",
+    "colorChangeCm": 900,
+    "colorAfter": "青灰",
+    "note": "架空の観察記事。短柱状に採取される。\nハンマーの打撃で濁った音がする。",
+    "density": "",
+    "consistency": "",
+    "hardness": "012",
+    "coreShape": "013",
+    "crack": "012",
+    "weathering": "052",
+    "alteration": "",
+    "rockClass": "940"
+   }
+  ],
+  "samples": [],
+  "days": [
+   {
+    "id": "id-000027",
+    "date": "2020-01-27",
+    "depthCm": 200,
+    "casingCm": null
+   },
+   {
+    "id": "id-000028",
+    "date": "2020-01-28",
+    "depthCm": 500,
+    "casingCm": 450
+   },
+   {
+    "id": "id-000029",
+    "date": "2020-01-29",
+    "depthCm": 806,
+    "casingCm": 700
+   },
+   {
+    "id": "id-000030",
+    "date": "2020-01-30",
+    "depthCm": 1101,
+    "casingCm": 700
+   }
+  ],
+  "waters": [
+   {
+    "id": "id-000031",
+    "date": "2020-01-30",
+    "status": "1",
+    "readingCm": 360,
+    "datumCm": 50
+   },
+   {
+    "id": "id-000032",
+    "date": "2020-01-31",
+    "status": "1",
+    "readingCm": 470,
+    "datumCm": 50
+   },
+   {
+    "id": "id-000033",
+    "date": "2020-02-01",
+    "status": "1",
+    "readingCm": 485,
+    "datumCm": 50
+   }
+  ],
+  "bores": [
+   {
+    "id": "id-000034",
+    "bottomCm": 700,
+    "diameterMm": 86,
+    "protect": "2",
+    "reason": ""
+   }
+  ],
+  "tubes": [
+   {
+    "id": "id-000035",
+    "bottomCm": 50,
+    "tubeName": "",
+    "bitName": "MC"
+   },
+   {
+    "id": "id-000036",
+    "bottomCm": 1100,
+    "tubeName": "",
+    "bitName": "DB"
+   }
+  ]
+ }
+}

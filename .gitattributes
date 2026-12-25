@@ -1,0 +1,4 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+# 学習用データ（Shift_JIS・CRLF）はバイト単位で比べるので、改行を変換しない
+tests/*/fixtures/** -text

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+shots/
+*.log
+.env
+.env.*.local
+.env.local
+trial
+
+# 実案件の値を含む照合用データ（公開しない）
+tests/private/
